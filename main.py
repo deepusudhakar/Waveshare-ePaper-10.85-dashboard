@@ -685,7 +685,8 @@ def update_data_thread():
         # as a subprocess. Spawning a child process from this app (which drives
         # the e-paper panel over SPI/GPIO via lgpio) corrupts the display: the
         # fork disturbs the controller's GPIO state and the whole panel garbles,
-        # unrecoverable without a full reboot.
+        # unrecoverable without a full reboot. claude.py's functions are pure
+        # network/file I/O, so we call them directly and let it write usage.json.
         if ENABLE_CLAUDE and now - data_store.last_update['claude'] > 600:
             try:
                 import claude as _claude_mod
