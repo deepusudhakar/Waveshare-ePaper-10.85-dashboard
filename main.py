@@ -1110,32 +1110,52 @@ def render_screen(epd, fonts):
     # Clear background for widget
     draw.rectangle((col3_x, sp_y, col3_x + 420, sp_y + 130), fill=255)
 
+    # Time-progress percentages — drawn in the middle slot when no Claude/
+    # Spotify widget occupies it, else relocated to the bottom slot below.
+    day_pct = (dt.hour * 3600 + dt.minute * 60 + dt.second) / 86400.0
+    days_in_m = calendar.monthrange(dt.year, dt.month)[1]
+    month_pct = (dt.day - 1 + (dt.hour / 24.0)) / days_in_m
+    days_in_y = 366 if calendar.isleap(dt.year) else 365
+    year_pct = (dt.timetuple().tm_yday - 1 + (dt.hour / 24.0)) / days_in_y
+
+    def draw_time_progress(base_y, spacing=35, bar_h=20, header=True):
+        if header:
+            draw.text((col3_x, base_y), "TIME PROGRESS", font=fonts['28'], fill=0)
+        row0 = base_y + (40 if header else 0)
+        for i, (label, pct) in enumerate((("DAY", day_pct), ("MONTH", month_pct), ("YEAR", year_pct))):
+            y = row0 + i * spacing
+            draw.text((col3_x, y), label, font=fonts['24'], fill=0)
+            bx, bw = col3_x + 110, 200
+            draw.rectangle((bx, y + 2, bx + bw, y + bar_h + 2), outline=0, width=2)
+            if pct > 0:
+                fill_w = int((bw - 4) * min(pct, 1.0))
+                if fill_w > 0:
+                    draw.rectangle((bx + 2, y + 4, bx + 2 + fill_w, y + bar_h), fill=0)
+            draw.text((bx + bw + 15, y), f"{int(pct * 100)}%", font=fonts['24'], fill=0)
+
     if ENABLE_CLAUDE:
         draw.text((col3_x, sp_y), "CLAUDE AI USAGE", font=fonts['28'], fill=0)
 
         if claude.get('error'):
             draw.text((col3_x, sp_y + 50), "Claude Usage Error", font=fonts['24'], fill=0)
         else:
-            # 5-Hour Limit
             pct_5h = claude.get('five_hour', {}).get('utilization', 0)
-            resets_5h = claude.get('five_hour', {}).get('resets_at')
-            rem_5h = time_until(resets_5h)
+            pct_7d = claude.get('seven_day', {}).get('utilization', 0)
 
-            draw.text((col3_x, sp_y + 40), f"5-Hour Limit: {pct_5h}% (Resets in {rem_5h})", font=fonts['20'], fill=0)
-            bx, bw, bh = col3_x, 400, 15
+            # Short labels keep text within S controller bounds (long strings cause display corruption)
+            bx, bw, bh = col3_x + 110, 200, 15
+
+            draw.text((col3_x, sp_y + 40), f"5H: {pct_5h}%", font=fonts['20'], fill=0)
             draw.rectangle((bx, sp_y + 65, bx + bw, sp_y + 65 + bh), outline=0, width=2)
             fill_w = int((bw - 4) * min(pct_5h / 100.0, 1.0))
-            if fill_w > 0: draw.rectangle((bx + 2, sp_y + 67, bx + 2 + fill_w, sp_y + 65 + bh - 2), fill=0)
+            if fill_w > 0:
+                draw.rectangle((bx + 2, sp_y + 67, bx + 2 + fill_w, sp_y + 65 + bh - 2), fill=0)
 
-            # 7-Day Limit
-            pct_7d = claude.get('seven_day', {}).get('utilization', 0)
-            resets_7d = claude.get('seven_day', {}).get('resets_at')
-            rem_7d = time_until(resets_7d)
-
-            draw.text((col3_x, sp_y + 90), f"7-Day Limit: {pct_7d}% (Resets in {rem_7d})", font=fonts['20'], fill=0)
+            draw.text((col3_x, sp_y + 90), f"7D: {pct_7d}%", font=fonts['20'], fill=0)
             draw.rectangle((bx, sp_y + 115, bx + bw, sp_y + 115 + bh), outline=0, width=2)
             fill_w = int((bw - 4) * min(pct_7d / 100.0, 1.0))
-            if fill_w > 0: draw.rectangle((bx + 2, sp_y + 117, bx + 2 + fill_w, sp_y + 115 + bh - 2), fill=0)
+            if fill_w > 0:
+                draw.rectangle((bx + 2, sp_y + 117, bx + 2 + fill_w, sp_y + 115 + bh - 2), fill=0)
 
     elif ENABLE_SPOTIFY:
         if spotify['cover']:
