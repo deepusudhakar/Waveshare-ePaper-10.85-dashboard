@@ -1085,7 +1085,7 @@ def render_screen(epd, fonts):
     dt = datetime.now()
 
     # 1. Time & Date
-    draw.text((col3_x, 10), dt.strftime("%H:%M"), font=fonts['clock'], fill=0)
+    draw.text((col3_x, 10), dt.strftime("%I:%M").lstrip("0"), font=fonts['clock'], fill=0)
 
     date_str = dt.strftime("%d %B %Y")
     day_str = dt.strftime("%a").upper()
