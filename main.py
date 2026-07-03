@@ -274,7 +274,7 @@ def time_until(iso_str):
         target = datetime.fromisoformat(iso_str.replace('Z', '+00:00'))
         now = datetime.now(timezone.utc)
         diff = target - now
-        if diff.total_seconds() < 0: return "Resetting..."
+        if diff.total_seconds() < 0: return "now"
         hours, rem = divmod(diff.total_seconds(), 3600)
         days, hours = divmod(hours, 24)
         if days > 0:
@@ -1133,25 +1133,36 @@ def render_screen(epd, fonts):
                     draw.rectangle((bx + 2, y + 4, bx + 2 + fill_w, y + bar_h), fill=0)
             draw.text((bx + bw + 15, y), f"{int(pct * 100)}%", font=fonts['24'], fill=0)
 
+    def fit_line(base, extra):
+        # Never let column-3 text cross the S-controller margin — overflow past
+        # x=1360 corrupts the panel's partial-refresh LUT (see AGENTS.md). Drop
+        # the trailing clause rather than truncate mid-word.
+        full = f"{base} {extra}"
+        if draw.textlength(full, font=fonts['20']) <= (epd.width - 20 - col3_x):
+            return full
+        return base
+
     if ENABLE_CLAUDE:
         draw.text((col3_x, sp_y), "CLAUDE AI USAGE", font=fonts['28'], fill=0)
 
         if claude.get('error'):
             draw.text((col3_x, sp_y + 50), "Claude Usage Error", font=fonts['24'], fill=0)
         else:
+            bx, bw, bh = col3_x, 400, 15
+
+            # 5-Hour Limit
             pct_5h = claude.get('five_hour', {}).get('utilization', 0)
-            pct_7d = claude.get('seven_day', {}).get('utilization', 0)
-
-            # Short labels keep text within S controller bounds (long strings cause display corruption)
-            bx, bw, bh = col3_x + 110, 200, 15
-
-            draw.text((col3_x, sp_y + 40), f"5H: {pct_5h}%", font=fonts['20'], fill=0)
+            rem_5h = time_until(claude.get('five_hour', {}).get('resets_at'))
+            draw.text((col3_x, sp_y + 40), fit_line(f"5-Hour Limit: {int(pct_5h)}%", f"(Resets in {rem_5h})"), font=fonts['20'], fill=0)
             draw.rectangle((bx, sp_y + 65, bx + bw, sp_y + 65 + bh), outline=0, width=2)
             fill_w = int((bw - 4) * min(pct_5h / 100.0, 1.0))
             if fill_w > 0:
                 draw.rectangle((bx + 2, sp_y + 67, bx + 2 + fill_w, sp_y + 65 + bh - 2), fill=0)
 
-            draw.text((col3_x, sp_y + 90), f"7D: {pct_7d}%", font=fonts['20'], fill=0)
+            # 7-Day Limit
+            pct_7d = claude.get('seven_day', {}).get('utilization', 0)
+            rem_7d = time_until(claude.get('seven_day', {}).get('resets_at'))
+            draw.text((col3_x, sp_y + 90), fit_line(f"7-Day Limit: {int(pct_7d)}%", f"(Resets in {rem_7d})"), font=fonts['20'], fill=0)
             draw.rectangle((bx, sp_y + 115, bx + bw, sp_y + 115 + bh), outline=0, width=2)
             fill_w = int((bw - 4) * min(pct_7d / 100.0, 1.0))
             if fill_w > 0:
@@ -1174,39 +1185,18 @@ def render_screen(epd, fonts):
             draw.text((col3_x + 140, sp_y + 50), track[:25], font=fonts['24'], fill=0)
 
     else:
-        # Fallback: Time Progress
-        tp_y = sp_y
-        draw.text((col3_x, tp_y), "TIME PROGRESS", font=fonts['28'], fill=0)
+        # Fallback: Time Progress fills the middle slot (with header)
+        draw_time_progress(sp_y)
 
-        day_pct = (dt.hour * 3600 + dt.minute * 60 + dt.second) / 86400.0
-        days_in_m = calendar.monthrange(dt.year, dt.month)[1]
-        month_pct = (dt.day - 1 + (dt.hour / 24.0)) / days_in_m
-        days_in_y = 366 if calendar.isleap(dt.year) else 365
-        year_pct = (dt.timetuple().tm_yday - 1 + (dt.hour / 24.0)) / days_in_y
-
-        def draw_prog(y_offset, label, pct):
-            draw.text((col3_x, tp_y + y_offset), label, font=fonts['24'], fill=0)
-            bx = col3_x + 110
-            bw = 200
-            bh = 20
-            draw.rectangle((bx, tp_y + y_offset + 2, bx + bw, tp_y + y_offset + bh + 2), outline=0, width=2)
-            if pct > 0:
-                fill_w = int((bw - 4) * min(pct, 1.0))
-                if fill_w > 0:
-                    draw.rectangle((bx + 2, tp_y + y_offset + 4, bx + 2 + fill_w, tp_y + y_offset + bh), fill=0)
-            draw.text((bx + bw + 15, tp_y + y_offset), f"{int(pct * 100)}%", font=fonts['24'], fill=0)
-
-        draw_prog(40, "DAY", day_pct)
-        draw_prog(75, "MONTH", month_pct)
-        draw_prog(110, "YEAR", year_pct)
-
+    # 3. Bottom slot: Gmail, else compact time progress alongside Claude/Spotify
     if ENABLE_GMAIL:
         draw.line((col3_x, 380, epd.width - 20, 380), fill=0, width=2)
-
-        # 3. Gmail
         gm_y = 400
         draw_icon(draw, col3_x, gm_y, "icon_mail", (60, 60))
         draw.text((col3_x + 80, gm_y + 10), f"Unread Inbox: {gmail_unread}", font=fonts['35'], fill=0)
+    elif ENABLE_CLAUDE or ENABLE_SPOTIFY:
+        draw.line((col3_x, 380, epd.width - 20, 380), fill=0, width=2)
+        draw_time_progress(388, spacing=28, bar_h=16, header=False)
 
     return Himage
 

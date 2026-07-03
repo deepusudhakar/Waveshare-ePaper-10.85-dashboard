@@ -34,21 +34,28 @@ Two properties make this brutal to diagnose:
   mask it.
 
 **Column 3 starts at `col3_x = 936`** (`col_w = epd.width // 3 = 453`;
-`col3_x = col_w * 2 + 30`), so the maximum drawable width in the right column is
-`1360 − 936 = 424 px`. Every widget there — text *and* bars — must fit inside
-that budget:
+`col3_x = col_w * 2 + 30`). The visual right margin used by the divider lines is
+`epd.width - 20 = x=1340`; the hard S-controller edge is `x=1360`. So the usable
+width is `1340 − 936 = 404 px` (424 px to the hard edge). Every widget there —
+text *and* bars — must fit inside that budget:
 
-- Keep labels short. `"5H: 45%"` fits. `"5-Hour Limit: 45% (Resets in 2h)"`
-  (~33 chars ≈ 400 px starting at 936 → reaches ~1336, right at the wall) does
-  not — and it corrupts the S controller on the next partial refresh.
-- Keep progress bars to `bw ≤ 200` at `bx = col3_x + 110`. This matches the
-  `draw_time_progress()` geometry, which is known-good.
+- **Guard variable-width text.** Any label built from live data (percentages,
+  reset times, track names) can grow with the data and overflow. Measure it with
+  `draw.textlength(...)` and drop/clip the overflowing part before drawing — see
+  `fit_line()` in `render_screen()`, which keeps col-3 text within
+  `epd.width - 20`. Prefer integer values (`{int(pct)}%`, not `{pct}%`) so a
+  stray decimal can't push it over.
+- Full-width bars are fine: the Claude bars use `bx = col3_x, bw = 400`
+  (→ x=1336, inside the margin). Bar width was never the hazard — only unbounded
+  text was.
 
 > **History:** the Claude usage widget corrupted the right half of the panel for
-> ~3 days. Root cause was a one-line text overflow — the limit strings ran past
-> `x=1360`. The two controllers are physically separate silicon; treat `x=1360`
-> as a hard wall, not a soft clip. Fix was to shorten the labels (`5H:`/`7D:`)
-> and narrow the bars to `bw=200`.
+> ~3 days. Root cause was a *data-dependent* text overflow: the label fit for
+> normal values but ran past `x=1360` at worst-case data (`100.0%` + a long reset
+> string like `Resetting...`), which is why it ran clean for ~50 min then
+> garbled. The two controllers are physically separate silicon; treat `x=1360`
+> as a hard wall, not a soft clip. Fix was integer `%` + the `fit_line()` width
+> guard — not narrower bars.
 
 ### Debugging display corruption
 
