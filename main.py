@@ -1223,6 +1223,14 @@ def main():
         epd = epd10in85.EPD()
         epd.init()
         epd.Clear()
+        if _env_bool("DASHBOARD_DOUBLE_CLEAR_ON_START"):
+            # Opt-in second clear cycle for a guaranteed-clean start. Not the
+            # default: on Restart=on-failure, a crash loop would burn through
+            # the panel's full-refresh cycle life for no benefit (this settles
+            # e-ink ghosting, it does not fix the display corruption issue
+            # tracked in AGENTS.md, which is power/hardware related).
+            time.sleep(3)
+            epd.Clear()
         time.sleep(1)
         epd.init_Part()
 
