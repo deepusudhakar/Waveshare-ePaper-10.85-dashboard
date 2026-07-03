@@ -274,7 +274,7 @@ def time_until(iso_str):
         target = datetime.fromisoformat(iso_str.replace('Z', '+00:00'))
         now = datetime.now(timezone.utc)
         diff = target - now
-        if diff.total_seconds() < 0: return "Resetting..."
+        if diff.total_seconds() < 0: return "now"
         hours, rem = divmod(diff.total_seconds(), 3600)
         days, hours = divmod(hours, 24)
         if days > 0:
@@ -655,10 +655,17 @@ def update_data_thread():
 
         if not ENABLE_ROBOROCK and not ENABLE_ANTIGRAVITY:
             if now - data_store.last_update['ping'] > 20:
+                # TCP connect instead of subprocess ping — fork() from an lgpio-driven
+                # app inherits the C library's internal SPI/GPIO socket fd and can corrupt
+                # the display controller state when it races with display_Partial().
                 try:
-                    out = subprocess.check_output(['ping', '-c', '1', '-W', '1', '8.8.8.8']).decode('utf-8')
-                    ms = float(out.split('time=')[1].split(' ms')[0])
-                except:
+                    t0 = time.time()
+                    _s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                    _s.settimeout(1.0)
+                    _s.connect(('8.8.8.8', 53))
+                    _s.close()
+                    ms = (time.time() - t0) * 1000
+                except Exception:
                     ms = 0
                 with data_store.lock:
                     data_store.ping['current'] = int(ms)
@@ -685,8 +692,9 @@ def update_data_thread():
         # as a subprocess. Spawning a child process from this app (which drives
         # the e-paper panel over SPI/GPIO via lgpio) corrupts the display: the
         # fork disturbs the controller's GPIO state and the whole panel garbles,
-        # unrecoverable without a full reboot.
-        if ENABLE_CLAUDE and now - data_store.last_update['claude'] > 600:
+        # unrecoverable without a full reboot. claude.py's functions are pure
+        # network/file I/O, so we call them directly and let it write usage.json.
+        if ENABLE_CLAUDE and not os.environ.get("DASHBOARD_CLAUDE_NOFETCH") and now - data_store.last_update['claude'] > 600:
             try:
                 import claude as _claude_mod
                 _creds = _claude_mod.load_credentials()
@@ -1099,35 +1107,72 @@ def render_screen(epd, fonts):
 
     # 2. Claude AI OR Spotify OR Time Progress
     sp_y = 240
-    # Clear background for widget
-    draw.rectangle((col3_x, sp_y, col3_x + 420, sp_y + 130), fill=255)
+    # Clear background for the whole lower widget region
+    draw.rectangle((col3_x, sp_y, col3_x + 420, 472), fill=255)
+
+    # Time-progress percentages — drawn in the middle slot when no Claude/
+    # Spotify widget occupies it, else relocated to the bottom slot below.
+    day_pct = (dt.hour * 3600 + dt.minute * 60 + dt.second) / 86400.0
+    days_in_m = calendar.monthrange(dt.year, dt.month)[1]
+    month_pct = (dt.day - 1 + (dt.hour / 24.0)) / days_in_m
+    days_in_y = 366 if calendar.isleap(dt.year) else 365
+    year_pct = (dt.timetuple().tm_yday - 1 + (dt.hour / 24.0)) / days_in_y
+
+    def draw_time_progress(base_y, spacing=35, bar_h=20, header=True):
+        if header:
+            draw.text((col3_x, base_y), "TIME PROGRESS", font=fonts['28'], fill=0)
+        row0 = base_y + (40 if header else 0)
+        for i, (label, pct) in enumerate((("DAY", day_pct), ("MONTH", month_pct), ("YEAR", year_pct))):
+            y = row0 + i * spacing
+            draw.text((col3_x, y), label, font=fonts['24'], fill=0)
+            bx, bw = col3_x + 110, 200
+            draw.rectangle((bx, y + 2, bx + bw, y + bar_h + 2), outline=0, width=2)
+            if pct > 0:
+                fill_w = int((bw - 4) * min(pct, 1.0))
+                if fill_w > 0:
+                    draw.rectangle((bx + 2, y + 4, bx + 2 + fill_w, y + bar_h), fill=0)
+            draw.text((bx + bw + 15, y), f"{int(pct * 100)}%", font=fonts['24'], fill=0)
+
+    def fit_line(base, extra):
+        # Never let column-3 text cross the S-controller margin — overflow past
+        # x=1360 corrupts the panel's partial-refresh LUT (see AGENTS.md). Drop
+        # the trailing clause rather than truncate mid-word.
+        full = f"{base} {extra}"
+        if draw.textlength(full, font=fonts['20']) <= (epd.width - 20 - col3_x):
+            return full
+        return base
+
+    def draw_claude(base_y):
+        draw.text((col3_x, base_y), "CLAUDE AI USAGE", font=fonts['28'], fill=0)
+        if claude.get('error'):
+            draw.text((col3_x, base_y + 50), "Claude Usage Error", font=fonts['24'], fill=0)
+            return
+        bx, bw, bh = col3_x, 400, 15
+
+        # 5-Hour Limit
+        pct_5h = claude.get('five_hour', {}).get('utilization', 0)
+        rem_5h = time_until(claude.get('five_hour', {}).get('resets_at'))
+        draw.text((col3_x, base_y + 40), fit_line(f"5-Hour Limit: {int(pct_5h)}%", f"(Resets in {rem_5h})"), font=fonts['20'], fill=0)
+        draw.rectangle((bx, base_y + 65, bx + bw, base_y + 65 + bh), outline=0, width=2)
+        fill_w = int((bw - 4) * min(pct_5h / 100.0, 1.0))
+        if fill_w > 0:
+            draw.rectangle((bx + 2, base_y + 67, bx + 2 + fill_w, base_y + 65 + bh - 2), fill=0)
+
+        # 7-Day Limit
+        pct_7d = claude.get('seven_day', {}).get('utilization', 0)
+        rem_7d = time_until(claude.get('seven_day', {}).get('resets_at'))
+        draw.text((col3_x, base_y + 90), fit_line(f"7-Day Limit: {int(pct_7d)}%", f"(Resets in {rem_7d})"), font=fonts['20'], fill=0)
+        draw.rectangle((bx, base_y + 115, bx + bw, base_y + 115 + bh), outline=0, width=2)
+        fill_w = int((bw - 4) * min(pct_7d / 100.0, 1.0))
+        if fill_w > 0:
+            draw.rectangle((bx + 2, base_y + 117, bx + 2 + fill_w, base_y + 115 + bh - 2), fill=0)
 
     if ENABLE_CLAUDE:
-        draw.text((col3_x, sp_y), "CLAUDE AI USAGE", font=fonts['28'], fill=0)
-
-        if claude.get('error'):
-            draw.text((col3_x, sp_y + 50), "Claude Usage Error", font=fonts['24'], fill=0)
-        else:
-            # 5-Hour Limit
-            pct_5h = claude.get('five_hour', {}).get('utilization', 0)
-            resets_5h = claude.get('five_hour', {}).get('resets_at')
-            rem_5h = time_until(resets_5h)
-
-            draw.text((col3_x, sp_y + 40), f"5-Hour Limit: {pct_5h}% (Resets in {rem_5h})", font=fonts['20'], fill=0)
-            bx, bw, bh = col3_x, 400, 15
-            draw.rectangle((bx, sp_y + 65, bx + bw, sp_y + 65 + bh), outline=0, width=2)
-            fill_w = int((bw - 4) * min(pct_5h / 100.0, 1.0))
-            if fill_w > 0: draw.rectangle((bx + 2, sp_y + 67, bx + 2 + fill_w, sp_y + 65 + bh - 2), fill=0)
-
-            # 7-Day Limit
-            pct_7d = claude.get('seven_day', {}).get('utilization', 0)
-            resets_7d = claude.get('seven_day', {}).get('resets_at')
-            rem_7d = time_until(resets_7d)
-
-            draw.text((col3_x, sp_y + 90), f"7-Day Limit: {pct_7d}% (Resets in {rem_7d})", font=fonts['20'], fill=0)
-            draw.rectangle((bx, sp_y + 115, bx + bw, sp_y + 115 + bh), outline=0, width=2)
-            fill_w = int((bw - 4) * min(pct_7d / 100.0, 1.0))
-            if fill_w > 0: draw.rectangle((bx + 2, sp_y + 117, bx + 2 + fill_w, sp_y + 115 + bh - 2), fill=0)
+        # Flipped layout: compact time progress on top, Claude usage below.
+        # Divider sits at y=330 so Claude's taller block still fits above y=480.
+        draw_time_progress(sp_y, spacing=28, bar_h=16, header=False)
+        draw.line((col3_x, 330, epd.width - 20, 330), fill=0, width=2)
+        draw_claude(340)
 
     elif ENABLE_SPOTIFY:
         if spotify['cover']:
@@ -1145,37 +1190,17 @@ def render_screen(epd, fonts):
             draw.text((col3_x + 180, sp_y + 10), artist[:20], font=fonts['28'], fill=0)
             draw.text((col3_x + 140, sp_y + 50), track[:25], font=fonts['24'], fill=0)
 
+        if not ENABLE_GMAIL:
+            draw.line((col3_x, 380, epd.width - 20, 380), fill=0, width=2)
+            draw_time_progress(388, spacing=28, bar_h=16, header=False)
+
     else:
-        # Fallback: Time Progress
-        tp_y = sp_y
-        draw.text((col3_x, tp_y), "TIME PROGRESS", font=fonts['28'], fill=0)
+        # Fallback: Time Progress fills the middle slot (with header)
+        draw_time_progress(sp_y)
 
-        day_pct = (dt.hour * 3600 + dt.minute * 60 + dt.second) / 86400.0
-        days_in_m = calendar.monthrange(dt.year, dt.month)[1]
-        month_pct = (dt.day - 1 + (dt.hour / 24.0)) / days_in_m
-        days_in_y = 366 if calendar.isleap(dt.year) else 365
-        year_pct = (dt.timetuple().tm_yday - 1 + (dt.hour / 24.0)) / days_in_y
-
-        def draw_prog(y_offset, label, pct):
-            draw.text((col3_x, tp_y + y_offset), label, font=fonts['24'], fill=0)
-            bx = col3_x + 110
-            bw = 200
-            bh = 20
-            draw.rectangle((bx, tp_y + y_offset + 2, bx + bw, tp_y + y_offset + bh + 2), outline=0, width=2)
-            if pct > 0:
-                fill_w = int((bw - 4) * min(pct, 1.0))
-                if fill_w > 0:
-                    draw.rectangle((bx + 2, tp_y + y_offset + 4, bx + 2 + fill_w, tp_y + y_offset + bh), fill=0)
-            draw.text((bx + bw + 15, tp_y + y_offset), f"{int(pct * 100)}%", font=fonts['24'], fill=0)
-
-        draw_prog(40, "DAY", day_pct)
-        draw_prog(75, "MONTH", month_pct)
-        draw_prog(110, "YEAR", year_pct)
-
-    if ENABLE_GMAIL:
+    # Gmail occupies the bottom slot in non-Claude layouts (Claude fills it itself)
+    if ENABLE_GMAIL and not ENABLE_CLAUDE:
         draw.line((col3_x, 380, epd.width - 20, 380), fill=0, width=2)
-
-        # 3. Gmail
         gm_y = 400
         draw_icon(draw, col3_x, gm_y, "icon_mail", (60, 60))
         draw.text((col3_x + 80, gm_y + 10), f"Unread Inbox: {gmail_unread}", font=fonts['35'], fill=0)
@@ -1233,6 +1258,14 @@ def main():
                 signal.alarm(20)
                 image = render_screen(epd, fonts)
                 buf = epd.getbuffer(image)
+                # DEBUG: dump the exact rendered frame to disk to separate a
+                # render bug (corrupt PNG) from a hardware/driver issue (clean
+                # PNG but corrupt panel). Set DASHBOARD_DEBUG_RENDER=1 to enable.
+                if os.environ.get("DASHBOARD_DEBUG_RENDER"):
+                    try:
+                        image.save("/tmp/dash_render.png")
+                    except Exception:
+                        pass
 
                 if refresh_counter >= 600:
                     logging.info("Full Refresh cycle")
