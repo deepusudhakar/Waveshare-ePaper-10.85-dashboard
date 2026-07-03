@@ -1107,8 +1107,8 @@ def render_screen(epd, fonts):
 
     # 2. Claude AI OR Spotify OR Time Progress
     sp_y = 240
-    # Clear background for widget
-    draw.rectangle((col3_x, sp_y, col3_x + 420, sp_y + 130), fill=255)
+    # Clear background for the whole lower widget region
+    draw.rectangle((col3_x, sp_y, col3_x + 420, 472), fill=255)
 
     # Time-progress percentages — drawn in the middle slot when no Claude/
     # Spotify widget occupies it, else relocated to the bottom slot below.
@@ -1142,31 +1142,37 @@ def render_screen(epd, fonts):
             return full
         return base
 
-    if ENABLE_CLAUDE:
-        draw.text((col3_x, sp_y), "CLAUDE AI USAGE", font=fonts['28'], fill=0)
-
+    def draw_claude(base_y):
+        draw.text((col3_x, base_y), "CLAUDE AI USAGE", font=fonts['28'], fill=0)
         if claude.get('error'):
-            draw.text((col3_x, sp_y + 50), "Claude Usage Error", font=fonts['24'], fill=0)
-        else:
-            bx, bw, bh = col3_x, 400, 15
+            draw.text((col3_x, base_y + 50), "Claude Usage Error", font=fonts['24'], fill=0)
+            return
+        bx, bw, bh = col3_x, 400, 15
 
-            # 5-Hour Limit
-            pct_5h = claude.get('five_hour', {}).get('utilization', 0)
-            rem_5h = time_until(claude.get('five_hour', {}).get('resets_at'))
-            draw.text((col3_x, sp_y + 40), fit_line(f"5-Hour Limit: {int(pct_5h)}%", f"(Resets in {rem_5h})"), font=fonts['20'], fill=0)
-            draw.rectangle((bx, sp_y + 65, bx + bw, sp_y + 65 + bh), outline=0, width=2)
-            fill_w = int((bw - 4) * min(pct_5h / 100.0, 1.0))
-            if fill_w > 0:
-                draw.rectangle((bx + 2, sp_y + 67, bx + 2 + fill_w, sp_y + 65 + bh - 2), fill=0)
+        # 5-Hour Limit
+        pct_5h = claude.get('five_hour', {}).get('utilization', 0)
+        rem_5h = time_until(claude.get('five_hour', {}).get('resets_at'))
+        draw.text((col3_x, base_y + 40), fit_line(f"5-Hour Limit: {int(pct_5h)}%", f"(Resets in {rem_5h})"), font=fonts['20'], fill=0)
+        draw.rectangle((bx, base_y + 65, bx + bw, base_y + 65 + bh), outline=0, width=2)
+        fill_w = int((bw - 4) * min(pct_5h / 100.0, 1.0))
+        if fill_w > 0:
+            draw.rectangle((bx + 2, base_y + 67, bx + 2 + fill_w, base_y + 65 + bh - 2), fill=0)
 
-            # 7-Day Limit
-            pct_7d = claude.get('seven_day', {}).get('utilization', 0)
-            rem_7d = time_until(claude.get('seven_day', {}).get('resets_at'))
-            draw.text((col3_x, sp_y + 90), fit_line(f"7-Day Limit: {int(pct_7d)}%", f"(Resets in {rem_7d})"), font=fonts['20'], fill=0)
-            draw.rectangle((bx, sp_y + 115, bx + bw, sp_y + 115 + bh), outline=0, width=2)
-            fill_w = int((bw - 4) * min(pct_7d / 100.0, 1.0))
-            if fill_w > 0:
-                draw.rectangle((bx + 2, sp_y + 117, bx + 2 + fill_w, sp_y + 115 + bh - 2), fill=0)
+        # 7-Day Limit
+        pct_7d = claude.get('seven_day', {}).get('utilization', 0)
+        rem_7d = time_until(claude.get('seven_day', {}).get('resets_at'))
+        draw.text((col3_x, base_y + 90), fit_line(f"7-Day Limit: {int(pct_7d)}%", f"(Resets in {rem_7d})"), font=fonts['20'], fill=0)
+        draw.rectangle((bx, base_y + 115, bx + bw, base_y + 115 + bh), outline=0, width=2)
+        fill_w = int((bw - 4) * min(pct_7d / 100.0, 1.0))
+        if fill_w > 0:
+            draw.rectangle((bx + 2, base_y + 117, bx + 2 + fill_w, base_y + 115 + bh - 2), fill=0)
+
+    if ENABLE_CLAUDE:
+        # Flipped layout: compact time progress on top, Claude usage below.
+        # Divider sits at y=330 so Claude's taller block still fits above y=480.
+        draw_time_progress(sp_y, spacing=28, bar_h=16, header=False)
+        draw.line((col3_x, 330, epd.width - 20, 330), fill=0, width=2)
+        draw_claude(340)
 
     elif ENABLE_SPOTIFY:
         if spotify['cover']:
@@ -1184,19 +1190,20 @@ def render_screen(epd, fonts):
             draw.text((col3_x + 180, sp_y + 10), artist[:20], font=fonts['28'], fill=0)
             draw.text((col3_x + 140, sp_y + 50), track[:25], font=fonts['24'], fill=0)
 
+        if not ENABLE_GMAIL:
+            draw.line((col3_x, 380, epd.width - 20, 380), fill=0, width=2)
+            draw_time_progress(388, spacing=28, bar_h=16, header=False)
+
     else:
         # Fallback: Time Progress fills the middle slot (with header)
         draw_time_progress(sp_y)
 
-    # 3. Bottom slot: Gmail, else compact time progress alongside Claude/Spotify
-    if ENABLE_GMAIL:
+    # Gmail occupies the bottom slot in non-Claude layouts (Claude fills it itself)
+    if ENABLE_GMAIL and not ENABLE_CLAUDE:
         draw.line((col3_x, 380, epd.width - 20, 380), fill=0, width=2)
         gm_y = 400
         draw_icon(draw, col3_x, gm_y, "icon_mail", (60, 60))
         draw.text((col3_x + 80, gm_y + 10), f"Unread Inbox: {gmail_unread}", font=fonts['35'], fill=0)
-    elif ENABLE_CLAUDE or ENABLE_SPOTIFY:
-        draw.line((col3_x, 380, epd.width - 20, 380), fill=0, width=2)
-        draw_time_progress(388, spacing=28, bar_h=16, header=False)
 
     return Himage
 
