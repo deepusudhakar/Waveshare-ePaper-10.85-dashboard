@@ -12,6 +12,9 @@ __pycache__/
 # Local preview output (Phase B dev loop)
 preview.png
 
+# Local dev config (copy .env.example -> .env; auto-loaded by direnv)
+.env
+
 # Runtime state + credentials (never commit; provisioned via Ansible vault)
 dashboard.log
 token.json

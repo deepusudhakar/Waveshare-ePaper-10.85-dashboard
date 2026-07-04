@@ -48,7 +48,7 @@ The **patched** version of the epd10in85 library with fixed partial refresh issu
 
 ## Configuration & Widget Setup
 
-All widget toggles and API configurations are located at the top of the `main.py` script. You can enable or disable specific widgets using the `ENABLE_*` boolean variables.
+All widget toggles and API configuration are supplied via environment variables — no source edits required. Copy `.env.example` to `.env` and fill in the values you need; with [direnv](https://direnv.net/) it auto-loads on `cd` (on the Raspberry Pi the same variables come from a systemd `EnvironmentFile`). Enable specific widgets with the `ENABLE_*` toggles (`1`/`true`/`yes`/`on`). `.env.example` documents every variable.
 
 ### Claude Code
 1. Run the `main.py` script from the terminal for the first time.
@@ -65,7 +65,7 @@ All widget toggles and API configurations are located at the top of the `main.py
 6. Copy the `code=...` portion from your browser's address bar and paste it back into the terminal. The script will automatically fetch and save the required `activity:read_all` tokens to `strava_token.json`.
 
 ### Roborock
-1. Open `main.py` and input your Roborock account email address in the `ROBOROCK_CONF` dictionary.
+1. Set `DASHBOARD_ROBOROCK_EMAIL` (in `.env`) to your Roborock account email address.
 2. Run the script from the terminal.
 3. The script will request an OTP (One-Time Password) which will be sent to your email.
 4. Enter the 6-digit code in the terminal. The script will securely save your session data locally.
@@ -74,13 +74,13 @@ All widget toggles and API configurations are located at the top of the `main.py
 **You DON'T need to enable "LAN Mode" on your Bambu Lab printer to access local data.**
 1. On your printer's screen, go to **Settings -> Network**.
 2. Note your printer's **IP Address**, **Serial Number**, and **Access Code**. (Force on your router to map exact IP address)
-3. Update the `PRINTER_CONF` dictionary in the script with these local credentials.
+3. Set `DASHBOARD_PRINTER_IP`, `DASHBOARD_PRINTER_SERIAL`, and `DASHBOARD_PRINTER_ACCESS_CODE` (in `.env`) with these local credentials.
 
 ### Spotify (via Last.fm)
 Since the official Spotify API requires running a local web server for complex token renewals, this dashboard uses Last.fm to fetch the current playing track reliably form Spotify. It's is transparent and working method.
 1. Connect your Spotify account to Last.fm.
 2. Create a Last.fm API account to generate an **API Key**.
-3. Update `LASTFM_CONF` in the script with your API Key and Last.fm Username.
+3. Set `DASHBOARD_LASTFM_API_KEY` and `DASHBOARD_LASTFM_USERNAME` (in `.env`) with your API Key and Last.fm Username.
    
 **After configuration, you no longer need to use the Last.fm service, and a paid Last.fm account is not required. You can continue to use only the Spotify service.**
 
