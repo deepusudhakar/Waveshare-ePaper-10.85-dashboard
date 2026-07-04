@@ -84,6 +84,16 @@ which were deliberately converted away from subprocesses for this reason.
   *Hardware Refresh Limits* note.
 - A full refresh runs every 600 render cycles to clear accumulated ghosting.
 
+## Vendored driver provenance
+
+The e-paper driver in `lib/waveshare_epd/` is third-party Waveshare code (with a
+fix by czuryk). Its provenance — pinned upstream commit, SHA-256 of every file,
+and the exact czuryk delta as a reviewable patch — is recorded in
+[`vendor/waveshare/UPSTREAM.md`](vendor/waveshare/UPSTREAM.md). The runtime files
+under `lib/waveshare_epd/` are what actually load; `vendor/waveshare/` is
+audit-only. If you ever change the driver, refresh
+`vendor/waveshare/epd10in85.czuryk.patch` so the recorded delta stays honest.
+
 ## Deployment
 
 This app is deployed to the Pi as a native systemd service by the
