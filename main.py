@@ -84,9 +84,9 @@ LOCATION_LAT = float(os.environ.get("DASHBOARD_LAT", "44.8240855"))
 LOCATION_LON = float(os.environ.get("DASHBOARD_LON", "20.4934273"))
 
 PRINTER_CONF = {
-    'IP': '192.168....',
-    'SERIAL': '',
-    'ACCESS_CODE': ''
+    'IP': os.environ.get("DASHBOARD_PRINTER_IP", ""),
+    'SERIAL': os.environ.get("DASHBOARD_PRINTER_SERIAL", ""),
+    'ACCESS_CODE': os.environ.get("DASHBOARD_PRINTER_ACCESS_CODE", "")
 }
 
 ROBOROCK_CONF = {
@@ -94,8 +94,8 @@ ROBOROCK_CONF = {
 }
 
 LASTFM_CONF = {
-    'API_KEY': '',
-    'USERNAME': ''
+    'API_KEY': os.environ.get("DASHBOARD_LASTFM_API_KEY", ""),
+    'USERNAME': os.environ.get("DASHBOARD_LASTFM_USERNAME", "")
 }
 
 STRAVA_CONF = {
