@@ -65,6 +65,7 @@ ENABLE_ANTIGRAVITY = _env_bool("ENABLE_ANTIGRAVITY")
 ENABLE_CLAUDE = _env_bool("ENABLE_CLAUDE")
 ENABLE_SPOTIFY = _env_bool("ENABLE_SPOTIFY")
 ENABLE_GMAIL = _env_bool("ENABLE_GMAIL")
+ENABLE_STOCKS = _env_bool("ENABLE_STOCKS")
 
 # --- API ENDPOINTS ---
 API_ENDPOINTS = {
@@ -75,13 +76,18 @@ API_ENDPOINTS = {
     'strava_activities': 'https://www.strava.com/api/v3/athlete/activities',
     'btc': 'https://api.coingecko.com/api/v3/coins/bitcoin/market_chart',
     'eth': 'https://api.coingecko.com/api/v3/coins/ethereum/market_chart',
-    'lastfm': 'http://ws.audioscrobbler.com/2.0/'
+    'lastfm': 'http://ws.audioscrobbler.com/2.0/',
+    'stock': 'https://query1.finance.yahoo.com/v8/finance/chart/'
 }
 
 # --- CONFIGURATION ---
 # Change to your GEO location (overridable via DASHBOARD_LAT/DASHBOARD_LON env vars)
 LOCATION_LAT = float(os.environ.get("DASHBOARD_LAT", "44.8240855"))
 LOCATION_LON = float(os.environ.get("DASHBOARD_LON", "20.4934273"))
+
+# Stock ticker symbols (comma-separated, overridable via DASHBOARD_STOCK_SYMBOLS).
+# Only the first two are rendered — the slot fits two rows, like BTC/ETH.
+STOCK_SYMBOLS = [s.strip().upper() for s in os.environ.get("DASHBOARD_STOCK_SYMBOLS", "CSCO").split(",") if s.strip()]
 
 PRINTER_CONF = {
     'IP': os.environ.get("DASHBOARD_PRINTER_IP", ""),
@@ -225,12 +231,13 @@ class DataStore:
         }
         self.sysload = {'cpu': 0, 'ram_free': 0, 'history': deque(maxlen=30)}
         self.crypto = {'btc': 0, 'eth': 0, 'btc_hist': [], 'eth_hist': []}
+        self.stocks = {}
         self.ping = {'current': 0, 'history': deque(maxlen=50)}
 
         self.last_update = {
             'weather': 0, 'strava': 0, 'printer': 0, 'gmail': 0,
             'spotify': 0, 'crypto': 0, 'sysload': 0, 'ping': 0,
-            'claude': 0, 'antigravity': 0
+            'claude': 0, 'antigravity': 0, 'stocks': 0
         }
 
 
@@ -634,6 +641,31 @@ def update_data_thread():
                     with data_store.lock:
                         data_store.printer['status'] = 'OFFLINE'
                 data_store.last_update['printer'] = now
+        elif ENABLE_STOCKS:
+            if now - data_store.last_update['stocks'] > 600:
+                headers = {'User-Agent': 'Mozilla/5.0'}
+                for symbol in STOCK_SYMBOLS[:2]:
+                    url = f"{API_ENDPOINTS['stock']}{symbol}?interval=1d&range=3mo"
+                    s_data = net.get_json(url, headers=headers)
+                    try:
+                        result = s_data['chart']['result'][0]
+                        meta = result['meta']
+                        price = meta['regularMarketPrice']
+                        closes = [c for c in result['indicators']['quote'][0]['close'] if c is not None]
+                        # meta['chartPreviousClose'] is the close at the *start* of the
+                        # requested range (3mo ago here), not yesterday's close — use the
+                        # prior daily close from the series instead for the day change.
+                        prev_close = closes[-2] if len(closes) >= 2 else price
+                        change_pct = ((price - prev_close) / prev_close * 100) if prev_close else 0.0
+                        with data_store.lock:
+                            data_store.stocks[symbol] = {
+                                'price': price,
+                                'change_pct': change_pct,
+                                'hist': closes[::max(len(closes) // 50, 1)][:50] if closes else []
+                            }
+                    except (TypeError, KeyError, IndexError, ZeroDivisionError):
+                        pass
+                data_store.last_update['stocks'] = now
         else:
             if now - data_store.last_update['crypto'] > 600:
                 btc_url = f"{API_ENDPOINTS['btc']}?vs_currency=usd&days=7"
@@ -851,6 +883,7 @@ def render_screen(epd, fonts):
         antigravity = data_store.antigravity.copy()
         sysload = data_store.sysload.copy()
         crypto = data_store.crypto.copy()
+        stocks = data_store.stocks.copy()
         ping = data_store.ping.copy()
     finally:
         data_store.lock.release()
@@ -889,7 +922,7 @@ def render_screen(epd, fonts):
 
     draw.line((col1_x, 150, col_w - 20, 150), fill=0, width=2)
 
-    # Widget 2: Bambu or Crypto
+    # Widget 2: Bambu, Stocks, or Crypto
     y2 = 170
     if ENABLE_BAMBU:
         p_status = str(printer.get('status', 'OFFLINE')).upper()
@@ -902,6 +935,19 @@ def render_screen(epd, fonts):
             draw.text((col1_x + 70, y2 + 70),
                       f"{percent}% | Rem: {printer.get('remaining_time', '0')}m | {printer.get('layers', '0/0')} L",
                       font=fonts['20'], fill=0)
+    elif ENABLE_STOCKS:
+        for i, symbol in enumerate(STOCK_SYMBOLS[:2]):
+            sy = y2 + i * 80
+            s = stocks.get(symbol, {'price': 0.0, 'change_pct': 0.0, 'hist': []})
+            cx = col1_x + 25
+            if s['change_pct'] >= 0:
+                draw.polygon([(cx, sy + 5), (col1_x + 5, sy + 45), (col1_x + 45, sy + 45)], fill=0)
+            else:
+                draw.polygon([(col1_x + 5, sy + 5), (col1_x + 45, sy + 5), (cx, sy + 45)], fill=0)
+            draw.text((col1_x + 60, sy), f"{symbol}: ${s['price']:.2f} ({s['change_pct']:+.1f}%)",
+                      font=fonts['28'], fill=0)
+            draw_sparkline(draw, col1_x + 60, sy + 35, s['hist'], max_items=50, width=350, height=35, style="bar")
+
     else:
         draw_icon(draw, col1_x, y2, "icon_btc", (50, 50))
         draw.text((col1_x + 60, y2), f"BTC: ${crypto['btc']}", font=fonts['28'], fill=0)

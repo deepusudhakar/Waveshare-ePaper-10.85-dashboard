@@ -91,6 +91,12 @@ Since the official Spotify API requires running a local web server for complex t
 4. Download the generated JSON file, rename it exactly to `credentials.json` (if your setup requires it, or just use `token.json` generation), and place it in the same directory as the script.
 5. On the first run, the script will open a browser window (or provide a link) for you to log in and grant read-only access. It will generate a `token.json` file for all future headless authentications.
 
+### Stocks
+1. Set `ENABLE_STOCKS=1` (in `.env`).
+2. Optionally set `DASHBOARD_STOCK_SYMBOLS` (comma-separated, defaults to `CSCO`; only the first two are shown).
+
+No API key required — quotes come from Yahoo Finance. This widget takes over the crypto (BTC/ETH) widget's slot; enable one or the other, not both.
+
 ---
 
 ## Local Development (preview without hardware)

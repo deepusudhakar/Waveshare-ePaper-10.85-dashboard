@@ -17,6 +17,7 @@ Widget toggles mirror the Pi's env vars — set them before running:
     ENABLE_CLAUDE=true uv run python preview.py
     ENABLE_ROBOROCK=true uv run python preview.py
     ENABLE_CLAUDE=true ENABLE_ROBOROCK=true uv run python preview.py
+    ENABLE_STOCKS=true uv run python preview.py
 """
 import argparse
 import os
@@ -89,6 +90,8 @@ def load_mock_data():
                               'history': [3, 5, 4, 6, 4, 4, 5, 3]}
         data_store.crypto = {'btc': 59976, 'eth': 1577,
                              'btc_hist': [1] * 10, 'eth_hist': [1] * 10}
+        data_store.stocks = {'CSCO': {'price': 71.23, 'change_pct': 1.4,
+                                      'hist': [68, 69, 68, 70, 69, 71, 70, 72, 71, 71, 72, 70, 71, 72, 71]}}
         data_store.ping = {'current': 15, 'history': [12, 15, 14, 16, 15, 13]}
         data_store.claude = {
             'five_hour': {'utilization': 42, 'resets_at': reset_5h},
