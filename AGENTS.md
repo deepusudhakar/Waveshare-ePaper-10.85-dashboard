@@ -67,6 +67,49 @@ text *and* bars — must fit inside that budget:
 3. Set `DASHBOARD_DEBUG_RENDER=1` to dump the exact rendered frame to
    `/tmp/dash_render.png` on the Pi for byte-level comparison.
 
+## Power supply: a second, more severe corruption mode
+
+The `x=1360` overflow above is a *rendering* bug — it's column-3-specific and
+data-dependent. There is a second, unrelated failure mode that is **not** a
+software bug at all: near-total loss of legibility across the **whole panel**
+(both controllers, not just column 3) — thin text and icons wash out while
+thick strokes (divider lines) barely survive.
+
+**Trigger:** specifically `epd.Clear()` (the full-panel refresh), never plain
+partial refresh. `Clear()` drives every pixel on both controllers through a
+complete multi-pass waveform simultaneously — a much bigger current draw than
+a partial update. Partial refresh alone can run for hours without issue; the
+symptom only appears around a `Clear()` call.
+
+**Root cause: insufficient power supply**, confirmed by elimination — the exact
+same corruption reproduced identically on: this fork's code at multiple points
+in history, pure unmodified upstream code (`waveshareteam/e-Paper`) with zero
+fork modifications, both the patched and the stock/buggy driver, and with the
+Claude widget fully disabled. Every software variant that can be constructed
+failed the same way, which ruled out code entirely. Swapping to the **official
+Raspberry Pi power supply (5V/3.5A)** resolved it outright — multiple
+back-to-back `Clear()` cycles complete cleanly with no ghosting, on hardware
+that reliably ghosted on every other supply tested (including a purpose-built
+12W/2.4A USB charger, close to spec on paper).
+
+**Diagnostic pitfall:** `vcgencmd get_throttled` reading `0x0` does **not**
+rule this out. It only monitors the Pi's own 5V/3.3V input rail; the Waveshare
+HAT has its own onboard boost converter that generates the higher voltage
+that actually drives the panel, and that circuit is invisible to the Pi's
+undervoltage detection entirely.
+
+**Practical takeaway:** use the official Raspberry Pi power supply for this
+Pi + HAT combination. A supply rated close to spec on paper is not a reliable
+substitute — regulation quality and transient response under a sudden current
+spike matter more than the rated amperage number.
+
+`DASHBOARD_DOUBLE_CLEAR_ON_START=1` (opt-in, off by default — see `main()`)
+forces an extra `Clear()` cycle at startup for a guaranteed-clean start. It is
+ordinary e-ink ghosting hygiene, **not** a fix for this power issue — it won't
+help if the supply is genuinely inadequate, and left on by default it would
+burn through the panel's full-refresh cycle life on every `Restart=on-failure`
+crash loop for no benefit.
+
 ## Subprocess / fork hazard
 
 Do **not** spawn subprocesses (`subprocess`, `os.fork`, external scripts) from
