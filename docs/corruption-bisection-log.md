@@ -57,6 +57,37 @@ is degrading. See session discussion for next steps.
 
 ---
 
+## Step 2 — fallback isolating control (zero app code, ~1h fast test)
+
+**Question:** given Step 1 failed in ~30 min with zero repeated `Clear()`
+calls and zero app-level errors, does the panel corrupt even with *no
+dashboard application code at all* — just the vendored driver + a minimal
+clock loop? Given the fast failure signal from Step 1, this uses a short
+(~65 min) window instead of a full 24h soak — plenty of margin over the
+30-minute failure timescale just observed.
+
+**Setup:** `/opt/epaper-demo/disp_soak.py` — modified from the existing demo
+script (`disp.py`) to loop 65 times at a realistic ~60s cadence (matching the
+real dashboard's refresh rate) instead of 10 rapid-fire iterations, with a
+single `Clear()` at start and end only — no repeated heavy-load calls during
+the loop. Uses the demo repo's existing vendored driver (czuryk's patched
+version, byte-identical to the dashboard fork's — driver-patch-status is a
+separate, already-tested axis; the point here is zero *application* code).
+Runs as its own throwaway systemd unit (`epaper-soak-test.service`) so it
+survives independently of any SSH session. The dashboard's own
+`epaper-dashboard.service` was stopped first so nothing contends for the SPI
+bus.
+
+**Started:** 2026-07-05 13:23:58 CDT (`ActiveEnterTimestamp`).
+
+**~65 min target:** 2026-07-05 ~14:29 CDT.
+
+**Checkpoints:** (appended as they happen)
+
+**Verdict:** pending.
+
+---
+
 ## Housekeeping note
 
 Persistent journald was attempted this session (masking a Raspberry Pi OS
