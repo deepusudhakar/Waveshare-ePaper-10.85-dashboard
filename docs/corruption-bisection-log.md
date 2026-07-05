@@ -31,9 +31,29 @@ reboot at start).
 | Errors/exceptions in journal | 0 |
 | Dashboard process RSS | 100876 KB (~98.5 MB) |
 
-**Checkpoints:** (appended as they happen)
+**Checkpoints:**
 
-**Verdict:** pending.
+- **2026-07-05 13:20:32 CDT (~30 min into the run) — FAILED.** User reports
+  panel visually corrupted: column dividers crisp, everything else blank
+  except a barely-visible ghost of the weather icon/temperature in column 2.
+  Confirmed via photo. Matches the "thick strokes survive, thin content
+  vanishes" signature from the earlier (pre-Argon-supply) corruption episode.
+  **Zero repeated `Clear()` calls** since the single one at boot — only 30
+  normal once-a-minute partial refreshes. Snapshot at time of failure:
+  `vcgencmd get_throttled=0x0`, core 1.2563V, temp 49.4°C, 0 errors/exceptions
+  in the journal, RSS 99804 KB (down slightly from the 100876 KB baseline —
+  no leak). The app has no idea anything is wrong; every refresh logged clean.
+
+**Verdict: FAILED at ~30 minutes**, far short of the 24h target. This is a
+significantly faster failure than the "hours" timescale that motivated this
+whole bisection, and critically happened with **no heavy `Clear()` load at
+all** — undermining the theory that insufficient current specifically during
+`Clear()` was the sole mechanism. Given zero app-level signal of trouble
+(clean power reading, zero errors, stable RSS) on code that is plain
+`develop` with none of this session's other changes even present, this points
+away from software and toward hardware: either the Argon supply is drifting
+under far lighter conditions than previously tested, or the panel/HAT itself
+is degrading. See session discussion for next steps.
 
 ---
 
