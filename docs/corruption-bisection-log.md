@@ -320,6 +320,36 @@ degrade/recover moments against exact `Partial Refresh` log timestamps, or
 trying a much shorter full-refresh interval to see if it keeps the display
 continuously clean) before concluding the panel itself is physically failing.
 
+**Live correlation window (2026-07-06, 15:33-15:38 CDT):** ran the planned
+correlation test. Panel was already at the severe "blank except dividers"
+signature (matching Step 1's exact failure) when observation started at
+15:33:38 — not caught transitioning into that state. But over the next ~4
+min it flipped rapidly and non-monotonically: blank-except-dividers (by
+15:34:19) → "left half back but faint" (~15:35) → "left side gone" again
+(~15:36). Each flip corresponds to a separate ~60s `Partial Refresh` cycle
+(15:34:20, 15:35:20, 15:36:20 logged) — **every single cycle logged
+identically clean, no errors, no delay.** Also checked specifically for the
+app's own hang-recovery paths (`HARDWARE HANG DETECTED!` / `os.execv` /
+`OSError`/`errno` — the code has a 20s SIGALRM watchdog that would trigger a
+self-re-exec) across the full ~4h22m since the 11:13:35 restart: **zero
+matches.** Power steady throughout (`0x0`, 1.2563V core, 1.25V sdram, 49.9°C).
+
+This is the clearest signal yet: per-cycle correctness of `display_Partial()`
+looks essentially random, entirely invisible to the app's own logging and
+error/hang handling. Points below the application layer — SPI transaction
+integrity or the panel controller itself — not a code bug, not a slow
+multi-hour ghosting buildup, and not visible to any Pi-side power telemetry.
+Leading hypothesis going forward: a marginally-seated ribbon/flex cable
+(HAT-to-panel connector, or HAT-to-GPIO header seating) — vibration or a
+not-fully-seated connector would produce exactly this "randomly, some writes
+land and some don't" signature. User to physically check/reseat both
+connections.
+
+At user's request, did another out-of-band full clear via service restart
+(15:38:53 CDT, new `MainPID` 6459) — confirmed crisp again immediately after
+(weather widget not yet populated at first look, expected: it loads via a
+background thread that takes a few cycles after a fresh start).
+
 ---
 
 ## Housekeeping note
