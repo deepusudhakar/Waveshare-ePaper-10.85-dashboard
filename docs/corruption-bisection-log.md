@@ -191,8 +191,21 @@ check afterward per the Step 2/3 lesson)
   check after several hours of the panel sitting untouched, post-active-phase,
   before this step can be called anything more than "no failure yet."
 
-**Verdict:** pending — active phase clean through ~38 min (past Step 1's
-failure point), but idle-state behavior not yet observed for this step.
+- **2026-07-06 02:02 CDT (~79 min into the run) — user visual check, clean.**
+  User checked the physical panel directly and confirmed it's looking good.
+  This satisfies the outstanding visual-confirmation need from the prior
+  checkpoint for the active phase. SSH-based telemetry unavailable at this
+  check (both attempts hung/timed out after 20-25s — the same 1Password
+  agent signing hang seen earlier this session; not retried further per the
+  "try once, retry once, don't block" discipline). Still need: an idle-state
+  check after several hours of the panel sitting untouched, once the active
+  phase ends or is deliberately paused — that's what actually caught Step 2's
+  failure, not the active phase.
+
+**Verdict:** pending — active phase clean through ~79 min (user-confirmed
+visually), well past Step 1's ~30 min failure point. Idle-state behavior
+still not yet observed for this step — that check remains the key
+outstanding gate before calling Step 4 a pass.
 
 ---
 
