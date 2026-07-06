@@ -144,8 +144,37 @@ holding it from the reboot).
 
 **~65 min target (active phase):** 2026-07-06 ~01:38 CDT.
 
-**Checkpoints:** (appended as they happen — active phase, then idle checks
-afterward, not just a single far-future glance like last time)
+**Checkpoints:**
+
+- **2026-07-06 00:39:07 CDT — stopped early by request, after ~6 minutes.**
+  User wanted to go back to running the real dashboard (having seen the demo
+  clock and expecting the real app instead). 6 clean iterations logged,
+  zero errors, no failure observed in that short window — inconclusive
+  either way given how short it ran. Not resumed; superseded by Step 4 below.
+
+**Verdict: inconclusive (stopped early, not a failure).**
+
+---
+
+## Step 4 — upstream tip (`87cda22`), real full-featured app
+
+**Question:** per explicit request — real dashboard app (Claude widget,
+weather, etc.), but czuryk's upstream tip instead of this fork's `develop`,
+so zero of this fork's own customizations are present. Middle ground between
+Step 1 (fork's `develop`, failed at ~30 min) and Steps 2/3 (bare driver-only
+demo, active phase clean, idle phase failed after hours).
+
+**Setup:** Ansible pin temporarily set to `87cda22` (still reachable in this
+fork's own git history — the fork started from it). Predates `uv`; deploy
+checkout succeeded, `uv sync` failed as expected (no `pyproject.toml`),
+existing venv reused via manual service restart — same pattern as the
+earlier diagnostic pins this session.
+
+**Started:** 2026-07-06 00:43:31 CDT (`ActiveEnterTimestamp`). First
+`Partial Refresh` logged 00:43:53, zero errors since.
+
+**Checkpoints:** (appended as they happen — active phase check, then idle
+check afterward per the Step 2/3 lesson)
 
 **Verdict:** pending.
 
