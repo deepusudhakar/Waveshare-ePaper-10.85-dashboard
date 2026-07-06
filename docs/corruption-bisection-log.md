@@ -211,11 +211,85 @@ check afterward per the Step 2/3 lesson)
   no gaps, zero errors/tracebacks. `vcgencmd get_throttled` `0x0`, core volts
   1.2563V, temp 48.9°C.
 
-**Verdict:** pending — active phase clean through ~82 min (user-confirmed
-visually at ~79 min, telemetry-confirmed at ~82 min), well past Step 1's
-~30 min failure point. Idle-state behavior still not yet observed for this
-step — that check remains the key outstanding gate before calling Step 4 a
-pass.
+- **2026-07-06 02:46:10 CDT (~123 min into the run) — SSH check failed, no
+  data.** Quiet scheduled check; single attempt timed out after 25s (no
+  retry, per this check's own no-loop discipline). Cause not diagnosed this
+  time (could be the VPN-routing issue seen at the prior checkpoint, could be
+  something else) — not investigated further since this was a quiet
+  unattended pass with no user present to confirm network state. Says
+  nothing about the panel/service itself either way; not a failure signal
+  for Step 4, just a missed telemetry window.
+
+- **2026-07-06 04:09:58 CDT (~207 min into the run) — SSH check failed, no
+  data; git commit also stuck.** Quiet scheduled check. Both a bounded (30s)
+  `git commit` (for the prior checkpoint, staged since ~02:48 CDT) and a
+  bounded (25s) SSH status check timed out — this matches the earlier
+  session-long 1Password agent-signing hang (isolated then to the signing
+  step specifically, not the socket/connection; it resolved on its own after
+  ~6h with no clear trigger). Not retried further per the no-loop discipline.
+  This checkpoint entry itself remains staged, uncommitted, alongside the
+  prior one — nothing pushed since `b15ca96`. Says nothing about the
+  panel/service itself; purely a local tooling gap.
+
+- **2026-07-06 05:21:34 CDT (~278 min into the run) — SSH check failed, no
+  data; git commit still stuck.** Third consecutive quiet scheduled check
+  (~02:48, ~04:09, ~05:21 CDT) where both a bounded `git commit` and a
+  bounded SSH status check timed out — the 1Password signing outage has now
+  persisted ~2h35m, close to the ~6h duration of the earlier session's
+  identical episode. Per this check's own guidance, not scheduling further
+  blind hourly retries past this point (three dead-end passes in a row is the
+  "couple more" budget) — pausing autonomous checks here and waiting for the
+  user's next natural message rather than continuing an open-ended loop.
+  Three pending log entries (this one plus the ~123min and ~207min ones)
+  remain staged, uncommitted, nothing pushed since `b15ca96`. Says nothing
+  about the panel/service itself; purely a local tooling gap.
+
+**Correction (2026-07-06 11:01 CDT):** the three overnight telemetry gaps
+above were misattributed to a 1Password signing hang. User confirmed they
+could SSH to the host fine from their own terminal throughout, isolating the
+problem to the automation's own tool environment — a plain `ssh -vvv` capture
+this morning showed the hang occurring at TCP connect (`Connecting to
+192.168.10.2 port 22` with no further output), before any signing would even
+occur, and `nc -zv 192.168.10.2 22` succeeded instantly once retried. Root
+cause not fully pinned down, but it was not the host, the panel, the Pi's
+network, or 1Password specifically — narrower than believed at the time.
+Doesn't change any of the three gap entries' bottom line (no panel/service
+signal either way), just corrects the "why."
+
+- **2026-07-06 10:44:37–~10:50 CDT (~361 min into the run) — FAILED.** User
+  checked the physical panel at ~10:50 CDT and found it visibly corrupted —
+  left column (Claude/usage widget) washed out to near-blank but for a faint
+  sparkline trace; weather and inbox columns legible but faded. Photo
+  confirmed. Full journal pulled for the entire overnight window
+  (`--since '2026-07-06 02:00'`): **zero errors, zero exceptions, zero gaps**
+  — continuous clean `Partial Refresh` every ~60s from 00:43:31 straight
+  through 11:00:39, `MainPID` unchanged (`1585`) the whole time, one full
+  `Full Refresh cycle` logged cleanly at **10:44:37 — 6 minutes before the
+  corrupted photo**. `vcgencmd get_throttled` `0x0`, core volts 1.2563V, temp
+  49.4°C at time of check.
+
+  This is the strongest evidence yet against a software cause: pure upstream
+  code (zero fork customizations), a completely clean run with no
+  interruption, and a fresh full-panel `Clear()` cycle completing
+  successfully mere minutes before the panel was observed visibly degraded.
+  If the physical refresh had actually achieved full contrast, a photo 6
+  minutes later should not show washing. Software did everything right and
+  logged success; the physical result didn't match.
+
+**Verdict: FAILED.** Active phase was clean through ~82 min (matching Step
+1's already-passed checkpoint), and the service never showed a single error
+or gap for the full ~10h20m run — yet the panel still degraded, including
+directly after a completed full refresh. Combined with Step 2 (panel
+degraded while fully idle, zero software running) and Step 1 (fork's
+`develop` failed fast), **three separate code configurations — the fork's
+full app, a bare driver-only loop, and pure upstream's full app — have now
+all shown hours/overnight-scale corruption despite clean logs and clean
+power telemetry throughout.** This strongly points away from any
+code-layer bug (fork-specific or otherwise) and toward the physical
+Waveshare panel itself as the common factor. Recommend closing out the
+code-bisection sequence and shifting the investigation to hardware: Waveshare
+warranty/support outreach, and if a spare panel/HAT is available, a
+side-by-side swap test.
 
 ---
 
