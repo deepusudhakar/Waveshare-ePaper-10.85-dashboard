@@ -366,6 +366,111 @@ this recurs.
 
 ---
 
+## Step 5 — python-env isolation: fresh venv vs. uv-managed venv
+
+**Question:** every test so far (fork and pure upstream alike) ran through
+this fork's Ansible-built `uv` venv (`uv sync --frozen --group hardware`,
+pinned `uv.lock`). Does a completely separate, unpinned python environment —
+matching upstream's own documented install method in spirit — show the same
+corruption signature? If yes, the python-env variable is eliminated and the
+electrical/hardware hypothesis from Step 4 stands uncontested. If the
+corruption *doesn't* reproduce, that points at a specific pinned dependency
+version instead.
+
+**Clean workspace, done first (2026-07-06, ~15:55-16:05 CDT):** per explicit
+request to avoid stale `.pyc`/remnant contamination —
+- `epaper-dashboard.service` fully disabled and stopped (not just paused).
+- `epaper-soak-test.service` (Step 2's throwaway unit) removed entirely.
+- `/opt/epaper-demo` (Step 2/3's driver-swap directory, stock driver never
+  reverted) deleted — closes that loose end too.
+- Used a fresh **stdlib `venv`** (`python3 -m venv ~/upstream-pytest-venv`),
+  not system-wide `pip3 install` as upstream's README literally says —
+  inspection found system Python already has assorted `dist-packages`
+  installed (`googleapiclient`, `requests_oauthlib`, etc., likely
+  Debian-apt-provided, unknown versions) plus stray `__pycache__` dirs under
+  `/usr/lib/python3/dist-packages/*`. A fully isolated venv tests the same
+  variable (unpinned, latest-at-install-time library versions) without risking
+  silent shadowing by whatever the system already has installed.
+- Cloned directly from **czuryk's actual upstream repo**
+  (`https://github.com/czuryk/Waveshare-ePaper-10.85-dashboard.git`, not the
+  fork's remote) into `~/upstream-pytest`. Confirmed via `git ls-remote
+  upstream HEAD` = `87cda22`, identical to Step 4's already-tested commit.
+- The fresh clone itself shipped with checked-in `__pycache__`/`.pyc` files
+  (`epdconfig.pyc`, `__init__.pyc` under `lib/waveshare_epd/`) — removed
+  these too, so everything runs compiled fresh from source, not from
+  potentially-stale bytecode committed to the upstream repo itself.
+
+**Dependency install:** `requests`, `Pillow`, `google-api-python-client`,
+`google-auth-httplib2`, `google-auth-oauthlib`, `aiomqtt`, `numpy` via pip —
+resolved to Pillow 12.3.0 / numpy 2.5.1, vs. the fork's `uv.lock`-pinned
+Pillow 12.2.0 / numpy 2.4.6-2.5.0 (close, not identical — a real version
+delta on the exact libraries doing the pixel-buffer work). `roborock` has no
+available wheel for this platform/Python combo — skipped; confirmed safe,
+its import in `main.py` is wrapped in `try/except ImportError: pass` and the
+widget is `ENABLE_ROBOROCK = False` by default. Also needed `spidev` and
+`gpiozero` (undocumented in upstream's README pip list, but required by
+`epdconfig.py`) and `lgpio` (gpiozero's pin-factory backend for the
+sysfs-deprecated kernel on this OS — matches the system's `liblgpio`
+0.2.2.0, installed via the fork's Ansible role for the *other* venv;
+installed the pip equivalent here since this venv can't see apt-installed
+system packages).
+
+**Started:** 2026-07-06 16:09:50 CDT, launched via `tmux new -d -s
+upstream-pytest`, running `~/upstream-pytest-venv/bin/python
+~/upstream-pytest/main.py`, output tee'd to `~/upstream-pytest.log` (no
+systemd unit — matches upstream's own documented `tmux` + `python3 main.py`
+running method). First `Partial Refresh` logged 16:10:01, zero errors so far.
+
+**Checkpoints:**
+
+- **2026-07-06 16:53 CDT (~43 min into the run) — FAILED.** User reports
+  panel "was running great for a while then in the last 5-10 minutes, it
+  blanked out." Full log pulled from launch: **43 consecutive `Partial
+  Refresh` lines, one per minute, 16:10:01 through 16:53:01, zero gaps, zero
+  errors, zero warnings, zero exceptions** — this is a completely clean run
+  by every software signal available, in a from-scratch python environment
+  with no shared state, no shared dependency versions, and no shared
+  deployment mechanism with any prior test this session. Weather widget also
+  never populated across the full 43 min (unusual — Step 4 populated it
+  within a few minutes on the managed venv — but the app doesn't log
+  individual widget data-fetch activity, so this can't be diagnosed further
+  from the log alone; noted but not treated as related to the corruption
+  itself, since the corruption's core signature — clean logs, panel
+  contradicts them — is unchanged from every prior step).
+
+**Verdict: FAILED — python-env hypothesis conclusively ruled out.** A fully
+isolated `venv` (no `uv`, no pinned `uv.lock`, no shared dependency
+versions beyond incidental overlap), running code cloned directly from
+czuryk's own upstream repo, launched via upstream's own documented method
+(`tmux` + `python3 main.py`, no systemd), with this session's other
+diagnostic leftovers removed beforehand, produced the identical failure
+signature as every prior step: clean, uninterrupted, error-free logs that
+contradict what the panel actually shows.
+
+**This closes out the software-side bisection.** Across Steps 1, 2, 4, and
+5, every conceivable software-layer variable has now been tested and shown
+the same result:
+- Fork's own code (Step 1) — failed.
+- Zero application code, bare driver loop (Step 2) — failed (while idle).
+- Upstream's application code via the fork's managed `uv` venv + systemd
+  (Step 4) — failed.
+- Upstream's application code via a from-scratch, unpinned venv + tmux,
+  cloned straight from upstream's own remote (Step 5) — failed.
+
+None of code, dependency pinning, python packaging tool (`uv` vs. plain
+`venv`/pip), or process supervision (`systemd` vs. `tmux`) makes a
+difference. The only variables never tested and eliminated are physical:
+the panel itself, the HAT's onboard boost converter (invisible to
+`vcgencmd`, which only reads the Pi's own rail), the ribbon/flex cable
+connections, or the Argon power supply under sustained conditions.
+**Recommendation: treat this as settled — shift fully to hardware
+investigation** (Waveshare support/warranty outreach describing this exact
+symptom set, and/or a physical swap test with a spare panel/HAT if one
+becomes available). Further software-side bisection is very unlikely to add
+new information at this point.
+
+---
+
 ## Housekeeping note
 
 Persistent journald was attempted this session (masking a Raspberry Pi OS
