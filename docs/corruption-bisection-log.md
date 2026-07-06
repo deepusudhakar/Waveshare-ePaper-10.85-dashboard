@@ -195,17 +195,27 @@ check afterward per the Step 2/3 lesson)
   User checked the physical panel directly and confirmed it's looking good.
   This satisfies the outstanding visual-confirmation need from the prior
   checkpoint for the active phase. SSH-based telemetry unavailable at this
-  check (both attempts hung/timed out after 20-25s — the same 1Password
-  agent signing hang seen earlier this session; not retried further per the
-  "try once, retry once, don't block" discipline). Still need: an idle-state
-  check after several hours of the panel sitting untouched, once the active
-  phase ends or is deliberately paused — that's what actually caught Step 2's
-  failure, not the active phase.
+  check (both attempts hung/timed out after 20-25s). **Root cause identified
+  afterward:** the user was on a VPN at the time, which broke routing for
+  fresh outbound connections to the dashboard host — not the 1Password
+  signing hang seen earlier this session. A fresh non-multiplexed connection
+  (`-o ControlMaster=no`) hung; the pre-existing SSH master control socket
+  (already connected, no new route needed) worked instantly once retried
+  without that flag. Not a recurrence of the earlier signing issue.
 
-**Verdict:** pending — active phase clean through ~79 min (user-confirmed
-visually), well past Step 1's ~30 min failure point. Idle-state behavior
-still not yet observed for this step — that check remains the key
-outstanding gate before calling Step 4 a pass.
+- **2026-07-06 02:05:42 CDT (~82 min into the run) — active phase clean.**
+  SSH retry succeeded (see root-cause note above). `systemctl is-active`:
+  `active`. `MainPID` unchanged (`1585`), `ActiveEnterTimestamp` unchanged
+  (`00:43:31 CDT`) — still one continuous run. 25 consecutive clean
+  `Partial Refresh` log lines, one per ~60s, `01:40:56` through `02:04:58`,
+  no gaps, zero errors/tracebacks. `vcgencmd get_throttled` `0x0`, core volts
+  1.2563V, temp 48.9°C.
+
+**Verdict:** pending — active phase clean through ~82 min (user-confirmed
+visually at ~79 min, telemetry-confirmed at ~82 min), well past Step 1's
+~30 min failure point. Idle-state behavior still not yet observed for this
+step — that check remains the key outstanding gate before calling Step 4 a
+pass.
 
 ---
 
