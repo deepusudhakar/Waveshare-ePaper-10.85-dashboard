@@ -116,6 +116,41 @@ inspection/warranty/replacement.**
 
 ---
 
+## Step 3 — true pure-upstream driver (stock, unpatched)
+
+**Question:** re-run the isolation test properly with the actual unmodified
+Waveshare driver (not the demo repo's already-patched copy used in Step 2),
+per explicit request to go back to testing pure upstream first before
+accepting the hardware-degradation conclusion. Given Step 2's real finding
+was about **idle-state** degradation (not the active-refresh phase, which
+was clean), this run explicitly checks both phases: during active refresh
+*and* idle afterward — the idle check is what actually mattered last time.
+
+**Setup:** swapped `/opt/epaper-demo/lib/waveshare_epd/epd10in85.py` for the
+pristine stock upstream file (`vendor/waveshare/epd10in85.orig.py` in the
+dashboard repo — confirmed via the `0x00` register signature, absent the
+`0x10 FIX`/"Simultaneous Partial update" markers of czuryk's patch).
+`epdconfig.py`/`__init__.py` unchanged (already confirmed byte-identical to
+upstream). Same `disp_soak.py` script (65 iterations, ~60s cadence).
+
+**Note:** the Pi rebooted on its own between Step 2 and this run (new
+`uptime -s` 2026-07-06 00:29:45) — auto-started `epaper-dashboard.service`
+on boot, which had to be stopped again to free the GPIO before this test
+could start. Not something I did; possibly the user power-cycled it.
+
+**Started:** 2026-07-06 00:33:00 CDT (`ActiveEnterTimestamp`), after one
+failed attempt at 00:31:45 (`GPIO busy` — dashboard service was still
+holding it from the reboot).
+
+**~65 min target (active phase):** 2026-07-06 ~01:38 CDT.
+
+**Checkpoints:** (appended as they happen — active phase, then idle checks
+afterward, not just a single far-future glance like last time)
+
+**Verdict:** pending.
+
+---
+
 ## Housekeeping note
 
 Persistent journald was attempted this session (masking a Raspberry Pi OS
