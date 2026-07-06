@@ -176,7 +176,23 @@ earlier diagnostic pins this session.
 **Checkpoints:** (appended as they happen — active phase check, then idle
 check afterward per the Step 2/3 lesson)
 
-**Verdict:** pending.
+- **2026-07-06 01:22:02 CDT (~38 min into the run) — active phase clean.**
+  Quiet SSH check (no user interruption — matches the timescale of Step 1's
+  original ~30 min failure). `systemctl is-active`: `active`. `MainPID`
+  unchanged (`1585`) and `ActiveEnterTimestamp` unchanged (`00:43:31 CDT`) —
+  confirms this is one continuous run, not a restart. 15 consecutive clean
+  `Partial Refresh` log lines, one per ~60s, `01:07:55` through `01:21:55`, no
+  gaps, zero errors/tracebacks. `vcgencmd get_throttled` `0x0`, core volts
+  1.2563V, temp 49.4°C. **Not a pass verdict** — per the Step 2 lesson, a
+  clean active-refresh phase alone proved insufficient last time (Step 2's
+  active phase was 100% clean too, and the real signal only showed up after
+  hours idle with zero software running). Still need: (a) your own visual
+  check of the panel during/after this active phase, and (b) an idle-state
+  check after several hours of the panel sitting untouched, post-active-phase,
+  before this step can be called anything more than "no failure yet."
+
+**Verdict:** pending — active phase clean through ~38 min (past Step 1's
+failure point), but idle-state behavior not yet observed for this step.
 
 ---
 
