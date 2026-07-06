@@ -82,9 +82,37 @@ bus.
 
 **~65 min target:** 2026-07-05 ~14:29 CDT.
 
-**Checkpoints:** (appended as they happen)
+**Checkpoints:**
 
-**Verdict:** pending.
+- **2026-07-05 14:30:02 CDT — service completed successfully.** Full journal
+  reviewed: all 65 iterations logged, once/minute cadence (60-62s apart),
+  zero errors, clean final `Clear()` + `sleep()`, systemd `Result=success`.
+  Pi `uptime -s` unchanged (12:12:08) — zero reboots the entire time.
+  `vcgencmd get_throttled=0x0`, temp 45.1°C at check time. By this evidence
+  alone, the isolated zero-app-code test looked completely clean.
+- **User watched the first few minutes live**: clock rendered correctly.
+  Then left the house for several hours with no one watching.
+- **On return (next day, 2026-07-06), panel photographed showing:** old
+  dashboard content (System Load, weather, Claude AI usage widget, clock)
+  bleeding back through — **not** blank, despite both
+  `epaper-dashboard.service` and `epaper-soak-test.service` having been
+  stopped/inactive since 14:30:02 the prior day. **Zero software has run
+  since then** — no refresh, no `Clear()`, no draw of any kind, for a period
+  of many hours.
+
+**Verdict: the panel's image state changed while completely idle, with no
+software running at all.** This cannot be a code, driver, or `Clear()`-power
+issue — there was no operation for any of those to be responsible for. This
+is the single clearest evidence in the whole investigation and reframes
+everything: it points at the physical e-ink panel degrading/retaining images
+on its own (a known failure mode in damaged or aging e-ink hardware —
+"image persistence"/burn-in getting worse over time), not anything
+fixable in software or by a different power supply. Every prior test
+(all app-code versions, both driver variants, multiple power supplies,
+zero-app-code isolation) failing in some form is consistent with a marginal
+or defective panel underlying all of it. **Recommend shifting from further
+code/power bisection to physical hardware investigation — panel
+inspection/warranty/replacement.**
 
 ---
 
