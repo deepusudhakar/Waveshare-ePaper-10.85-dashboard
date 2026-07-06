@@ -291,6 +291,35 @@ code-bisection sequence and shifting the investigation to hardware: Waveshare
 warranty/support outreach, and if a spare panel/HAT is available, a
 side-by-side swap test.
 
+**Follow-up (2026-07-06, out-of-band clear + new behavioral detail):** at the
+user's request, ran an out-of-band full clear via a plain service restart
+(`sudo systemctl restart epaper-dashboard`, 11:13:35 CDT) — confirmed from
+`main.py` source (upstream `87cda22`, lines 1159-1160) that startup always
+calls `epd.init(); epd.Clear()` before entering the partial-refresh loop, so
+this reused the app's own existing code path rather than new ad hoc script.
+Restart was clean (new `MainPID` 5338, first `Partial Refresh` logged
+11:13:58, zero errors). User confirmed the panel was crisp immediately after.
+
+Over the following ~4h (through ~15:31 CDT check-in), user reports it
+degraded again — but **non-monotonically**: "it degrades but sometimes gets
+better (like half the display returns) but then degrades again... almost
+feels like a redraw issue." This is a significant revision to the working
+theory above. Physically dead/damaged e-ink cells do not spontaneously
+partially self-recover without an explicit full-contrast rewrite — a
+degrade → partial-recover → degrade pattern with no full `Clear()` logged in
+between points instead toward an **intermittent partial-refresh write
+reliability problem**: driver-level partial-update logic occasionally
+failing to commit correctly, an SPI signal-integrity glitch dropping/
+corrupting data on specific cycles, or the panel's boost converter
+marginally under-powering a subset of partial-refresh cycles specifically
+(as opposed to full-refresh cycles, which have looked clean every time).
+
+This walks back the hardware/warranty-first recommendation above — worth
+testing the redraw-reliability hypothesis (e.g., correlating visual
+degrade/recover moments against exact `Partial Refresh` log timestamps, or
+trying a much shorter full-refresh interval to see if it keeps the display
+continuously clean) before concluding the panel itself is physically failing.
+
 ---
 
 ## Housekeeping note
