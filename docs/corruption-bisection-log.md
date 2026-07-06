@@ -350,6 +350,20 @@ At user's request, did another out-of-band full clear via service restart
 (weather widget not yet populated at first look, expected: it loads via a
 background thread that takes a few cycles after a fresh start).
 
+**2026-07-06 15:41 CDT — degraded again, this time within ~2 minutes.** User
+reports "most of the display just disappeared except the clock." Only two
+`Partial Refresh` cycles had logged since the 15:38:53 restart (15:39:14,
+15:40:14), both clean, zero errors. Power steady (`0x0`, 1.2563V core, 1.25V
+sdram, 49.4°C). This is dramatically faster than any prior observation this
+session (Step 1's ~30min, this step's ~4h20m-to-severe-failure) — rules out
+"takes hours/many cycles to accumulate" as a necessary condition; it can
+fail within 1-2 cycles of a perfectly clean full clear. This further
+undercuts a "just refresh more often" software mitigation (would mean
+near-constant flicker, not a fix) and strengthens the connector/cable
+hypothesis — recommending the user physically check/reseat the HAT-to-panel
+ribbon cable and HAT-to-GPIO header now, with some urgency given how fast
+this recurs.
+
 ---
 
 ## Housekeeping note
