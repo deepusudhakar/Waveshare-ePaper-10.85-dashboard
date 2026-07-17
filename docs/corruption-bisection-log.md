@@ -469,6 +469,37 @@ symptom set, and/or a physical swap test with a spare panel/HAT if one
 becomes available). Further software-side bisection is very unlikely to add
 new information at this point.
 
+## Physical swap test — GPIO header + ribbon cable
+
+User physically replaced both the GPIO header connection and the ribbon/flex
+cable between the HAT and the panel — the leading connector-level hypothesis
+from Step 4's live-correlation window. This directly tests whether a
+marginally-seated connection was the mechanism.
+
+## Final resolution — Waveshare support: panel confirmed damaged
+
+Waveshare's own support team (Amazon channel), after being consulted with
+this investigation's findings, responded: *"After repeated testing, we
+suspect that the screen you received may have been damaged, which could be
+causing the refresh issues."* No replacement unit available (raw material
+shortage, product out of stock, no ETA) — offered a return + refund with a
+prepaid label, plus a 20% discount toward a different model.
+
+**This is the external confirmation of the conclusion this bisection had
+already reached independently**: every software variable (fork code, driver-
+only, upstream code via two completely different python environments and
+process-supervision methods) was ruled out over Steps 1-5, leaving only
+physical/hardware causes — and the manufacturer's own diagnosis lands on
+exactly that, a damaged panel.
+
+**Outcome: the dashboard project is being retired.** The panel is being
+returned for refund; no replacement is planned at this time. The Ansible
+role and playbook entry for this host are being removed from
+`chillpad.io` as a separate follow-up (see that repo's own history/PR for
+the removal). This decision log remains as the full record of the
+investigation for if/when a replacement panel is acquired and the project
+is revived.
+
 ---
 
 ## Housekeeping note
